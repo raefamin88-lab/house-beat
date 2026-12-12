@@ -1,9 +1,11 @@
 {
  "down_since": "",
  "fails": {},
- "kind": "",
- "last_key": "",
- "open": "",
- "sent": [],
+ "kind": "late",
+ "last_key": "late:2026-12-12T08:00:01+11:00",
+ "open": "late:2026-12-12T08:00:01+11:00",
+ "sent": [
+  "2026-12-12T10:59:26.892360+00:00"
+ ],
  "unreadable_at": ""
 }
