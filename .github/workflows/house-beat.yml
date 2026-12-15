@@ -48,6 +48,7 @@ jobs:
       - name: Check the beat (sends at most one message)
         env:
           HOUSE_BEAT: ${{ vars.HOUSE_BEAT }}
+          HOUSE_WHY: ${{ vars.HOUSE_WHY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           BEAT_STATE: state-branch/state/state.json
         run: python outside_beat.py check

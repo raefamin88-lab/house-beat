@@ -18,6 +18,12 @@ import sys
 import urllib.request
 
 VAR = "HOUSE_BEAT"
+WHY_VAR = "HOUSE_WHY"   # a short reason code set next to the beat (none | netcard | powerup | frozen | vmgone | other); only fixed words below are ever sent
+WHY = {"netcard": "the house system's network card name changed, so it could not start",
+       "powerup": "the house system's virtual machine would not start",
+       "frozen": "the house system froze",
+       "vmgone": "the house system's virtual machine stopped",
+       "other": "the PC is alive but the house system does not answer"}
 LATE_S = 3600          # beat older than this = the PC went quiet (the workflow cron is hourly: alert lands 60-120 min after the last beat)
 FUTURE_S = 600         # a beat up to 10 min in the future (clock skew) still counts as fresh
 CAP_N = 4              # at most this many messages ...
@@ -68,7 +74,12 @@ def _approx(seconds):
     return f"about {m} min" if m < 120 else f"about {int(round(m / 60.0))} h"
 
 
-def message(alert, age_s=0):
+def why_text(code):
+    """A fixed phrase for a known code; anything else (missing, garbled, unknown) = the old plain line. Free text is never sent."""
+    return WHY.get(str(code or "").strip().lower(), WHY["other"])
+
+
+def message(alert, age_s=0, why=""):
     """Short, simple, no tech words, at most 4 lines under the title. Red only for 'late'. No names, no places."""
     if alert == "late":
         return ("\U0001F6DF Failsafe: \U0001F534 House PC went quiet\n"
@@ -77,7 +88,7 @@ def message(alert, age_s=0):
                 "\u23ED\uFE0F Next: one line when it is back")
     if alert == "ha_down":
         return ("\U0001F6DF Failsafe: \U0001F7E1 House system is down\n"
-                "\u2753 Why: the PC is alive but the house system does not answer\n"
+                f"\u2753 Why: {why_text(why)}\n"
                 "\U0001F449 Do: nothing, the wall switches still work\n"
                 "\u23ED\uFE0F Next: the PC tries a fix and tells you")
     if alert == "back":
@@ -90,7 +101,7 @@ def message(alert, age_s=0):
             "\u23ED\uFE0F Next: I look again later")
 
 
-def _emit(st, now, alert, key, age_s=0, mark=None):
+def _emit(st, now, alert, key, age_s=0, mark=None, why=""):
     """Apply the give-up rule and the 24 h cap. Returns (alert|None, text, state). The state already says 'told'; settle() undoes
     that when the send fails.
     `mark` = the open-alert marker (open / kind / down_since) to record. It is applied ONLY when an alert is really returned: a capped
@@ -110,10 +121,10 @@ def _emit(st, now, alert, key, age_s=0, mark=None):
         st[k] = v
     if alert == "unreadable":
         st["unreadable_at"] = now.isoformat()
-    return alert, message(alert, age_s), st
+    return alert, message(alert, age_s, why), st
 
 
-def decide(beat_text, now, state, late_s=LATE_S):
+def decide(beat_text, now, state, late_s=LATE_S, why=""):
     """(alert, text, new_state); alert is None | late | ha_down | back | unreadable. Pure. `now` must carry an offset."""
     st = _norm(state)
     parsed = parse_beat(beat_text)
@@ -141,7 +152,7 @@ def decide(beat_text, now, state, late_s=LATE_S):
     if st["open"] or (beat - since).total_seconds() <= late_s:
         return None, "", st
     key = "ha_down:" + since.isoformat()
-    return _emit(st, now, "ha_down", key, 0, {"open": key, "kind": "ha_down"})
+    return _emit(st, now, "ha_down", key, 0, {"open": key, "kind": "ha_down"}, why)
 
 
 def settle(old_state, new_state, alert, sent_ok):
@@ -206,7 +217,7 @@ def run_check(env, now, state_path, send=ntfy_send):
     if not topic:
         return "no topic set: sent nothing, state untouched"
     old = read_state(state_path)
-    alert, text, new = decide(env.get(VAR, ""), now, old)
+    alert, text, new = decide(env.get(VAR, ""), now, old, why=env.get(WHY_VAR, ""))
     ok = True
     if alert:
         ok = bool(send(topic, text, alert))
